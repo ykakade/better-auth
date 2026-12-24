@@ -2058,6 +2058,160 @@ describe("oauth token - refresh_token", async () => {
 		});
 
 		/**
+		 * The test database enforces foreign keys, so a token row that names a
+		 * deleted session is rejected.
+		 *
+		 * @see https://github.com/better-auth/better-auth/issues/13615
+		 */
+		describe("sign-out while tokens are being issued", () => {
+			type TokenModel = "oauthAccessToken" | "oauthRefreshToken";
+
+			/** Signs the user out right before the next insert into `model`. */
+			async function signOutBeforeInsert(
+				model: TokenModel,
+				sessionHeaders: Headers,
+			) {
+				const context = await authorizationServer.$context;
+				const create = context.adapter.create.bind(context.adapter);
+				const spy = vi.spyOn(context.adapter, "create");
+				const signOut = vi.fn(async () => {
+					await authorizationServer.api.signOut({ headers: sessionHeaders });
+				});
+				spy.mockImplementation(async (...args) => {
+					if (args[0].model === model) {
+						spy.mockRestore();
+						await signOut();
+					}
+					return create(...args);
+				});
+				return { signOut, restore: () => spy.mockRestore() };
+			}
+
+			async function findSession(sessionId: string) {
+				const context = await authorizationServer.$context;
+				return context.adapter.findOne({
+					model: "session",
+					where: [{ field: "id", value: sessionId }],
+				});
+			}
+
+			it.each<{ name: string; model: TokenModel; opaque: boolean }>([
+				{
+					name: "the refresh token is stored, with a JWT access token",
+					model: "oauthRefreshToken",
+					opaque: false,
+				},
+				{
+					name: "the refresh token is stored, with an opaque access token",
+					model: "oauthRefreshToken",
+					opaque: true,
+				},
+				{
+					name: "the opaque access token is stored",
+					model: "oauthAccessToken",
+					opaque: true,
+				},
+			])(
+				"keeps an offline_access grant when sign-out lands before $name",
+				async ({ model, opaque }) => {
+					const { headers, sessionId, tokens } = await signInAndAuthorize();
+					const race = await signOutBeforeInsert(model, headers);
+					try {
+						const refreshed = await refresh(tokens.refresh_token!, { opaque });
+						expect(race.signOut).toHaveBeenCalledOnce();
+						expect(await findSession(sessionId)).toBeNull();
+						expect(refreshed.error).toBeNull();
+
+						const introspection = await introspectAccessToken(
+							refreshed.data!.access_token!,
+						);
+						expect(introspection.data).toMatchObject({ active: true });
+						expect(introspection.data?.sid).toBeUndefined();
+						if (model === "oauthRefreshToken") {
+							expect(decodeJwt(refreshed.data!.id_token!).sid).toBeUndefined();
+						}
+
+						const next = await refresh(refreshed.data!.refresh_token!, {
+							opaque,
+						});
+						expect(next.error).toBeNull();
+						expect(next.data?.refresh_token).toBeDefined();
+					} finally {
+						race.restore();
+					}
+				},
+			);
+
+			it.each<TokenModel>(["oauthRefreshToken", "oauthAccessToken"])(
+				"ends a grant narrowed to drop offline_access when sign-out lands before the %s insert",
+				async (model) => {
+					const { headers, tokens } = await signInAndAuthorize();
+					const race = await signOutBeforeInsert(model, headers);
+					try {
+						const narrowed = await refresh(tokens.refresh_token!, {
+							scope: "openid profile",
+							opaque: true,
+						});
+						expect(race.signOut).toHaveBeenCalledOnce();
+						expect(narrowed.error).toMatchObject({
+							status: 400,
+							error: "invalid_grant",
+							error_description: "grant revoked during token issuance",
+						});
+					} finally {
+						race.restore();
+					}
+				},
+			);
+
+			it("does not start a grant when sign-out lands during the code exchange", async () => {
+				const { headers: sessionHeaders } = await signInWithTestUser();
+				const context = await authorizationServer.$context;
+				const countRefreshTokens = () =>
+					context.adapter.count({ model: "oauthRefreshToken" });
+				const before = await countRefreshTokens();
+				const race = await signOutBeforeInsert(
+					"oauthRefreshToken",
+					sessionHeaders,
+				);
+				try {
+					const tokens = await authorizeForRefreshToken(
+						["openid", "offline_access"],
+						sessionHeaders,
+					).catch(() => null);
+					expect(race.signOut).toHaveBeenCalledOnce();
+					expect(tokens?.refresh_token).toBeUndefined();
+					expect(await countRefreshTokens()).toBe(before);
+				} finally {
+					race.restore();
+				}
+			});
+
+			it("does not retry a failed insert while the session exists", async () => {
+				const { sessionId, tokens } = await signInAndAuthorize();
+				const context = await authorizationServer.$context;
+				const create = context.adapter.create.bind(context.adapter);
+				const spy = vi.spyOn(context.adapter, "create");
+				let attempts = 0;
+				spy.mockImplementation(async (...args) => {
+					if (args[0].model === "oauthRefreshToken") {
+						attempts++;
+						throw new Error("database unavailable");
+					}
+					return create(...args);
+				});
+				try {
+					const refreshed = await refresh(tokens.refresh_token!);
+					expect(refreshed.error).toMatchObject({ status: 500 });
+					expect(attempts).toBe(1);
+					expect(await findSession(sessionId)).not.toBeNull();
+				} finally {
+					spy.mockRestore();
+				}
+			});
+		});
+
+		/**
 		 * @see https://openid.net/specs/openid-connect-backchannel-1_0.html#BCActions
 		 */
 		describe("refresh token without offline_access", () => {
