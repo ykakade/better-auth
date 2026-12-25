@@ -55,6 +55,8 @@ export const adminCreateOAuthClient = (opts: OAuthOptions<Scope[]>) =>
 				resources: z.array(ResourceUriSchema).optional(),
 				response_types: z.array(z.enum(["code"])).optional(),
 				// SERVER_ONLY applicable fields
+				user_id: z.string().min(1).optional(),
+				reference_id: z.string().min(1).optional(),
 				client_secret_expires_at: z
 					.union([z.string(), z.number()])
 					.optional()
@@ -108,7 +110,12 @@ export const adminCreateOAuthClient = (opts: OAuthOptions<Scope[]>) =>
 											user_id: {
 												type: "string",
 												description:
-													"ID of the user who registered the client, null if registered anonymously",
+													"ID of the user who owns the client. Not set when a reference owns it",
+											},
+											reference_id: {
+												type: "string",
+												description:
+													"ID of the reference that owns the client, such as an organization",
 											},
 											client_id_issued_at: {
 												type: "number",

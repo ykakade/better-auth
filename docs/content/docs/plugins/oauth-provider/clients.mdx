@@ -77,6 +77,7 @@ Only the server-only `adminCreateOAuthClient` and `adminUpdateOAuthClient` metho
 * `skip_consent`: skip the consent screen. Use it for [trusted clients](#trusted-clients).
 * `enable_end_session`: allow the client to [end the user's session](/docs/plugins/oauth-provider/openid-connect#rp-initiated-logout).
 * `require_pkce`: create only. Set `false` to let a confidential client skip [PKCE](/docs/plugins/oauth-provider/tokens#pkce). This removes the protection against intercepted and injected authorization codes. Keep the default, `true`.
+* `user_id` or `reference_id`: create only. Sets the [owner](#set-the-owner-from-your-server) of the client.
 * `client_credentials_scopes`: see [Client credentials scopes](#client-credentials-scopes).
 * `resources`: create only. Links the client to [resources](/docs/plugins/oauth-provider/tokens#resources). When `resourcePrivileges` is set, it must approve the `link` action for each one.
 * `disabled`: update only. Pauses the client.
@@ -406,3 +407,22 @@ The client endpoints treat such a client as nobody's:
 Manage it in the database instead.
 
 Software that each organization runs as its own client should register with an initial access token instead.
+
+### Set the owner from your server
+
+To create a client for an organization or a user other than the caller, pass the owner to the server-only `adminCreateOAuthClient`. Better Auth then does not call `clientReference`, so the caller does not need an active organization:
+
+```ts title="admin-create-oauth.ts"
+await auth.api.adminCreateOAuthClient({
+  headers: request.headers,
+  body: {
+    redirect_uris: ["https://app.example.com/callback"],
+    reference_id: organizationId, // [!code highlight]
+  },
+});
+```
+
+* `reference_id`: the ID that `clientReference` returns for the owner. It requires the `clientReference` option. Better Auth stores it as is, so check that the organization exists.
+* `user_id`: the ID of an existing user. The user owns the client, even when `clientReference` is set.
+
+Pass only one of them. After creation, only the owner can manage the client through the client endpoints. `clientPrivileges` receives the caller but not the new owner, so your server code must check that the caller may create clients for that owner. Never copy these fields from a request without that check.

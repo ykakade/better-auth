@@ -1333,6 +1333,46 @@ export async function registerClientMetadataDocument(
 	}
 }
 
+/**
+ * Resolves the owner an administrator names for a new client. Returns
+ * `undefined` when none is named, so the caller's own ownership applies.
+ */
+async function resolveExplicitClientOwner(
+	ctx: GenericEndpointContext,
+	opts: OAuthOptions<Scope[]>,
+	owner: { userId?: string; referenceId?: string },
+): Promise<{ userId?: string; referenceId?: string } | undefined> {
+	const { userId, referenceId } = owner;
+	if (userId !== undefined && referenceId !== undefined) {
+		throw new APIError("BAD_REQUEST", {
+			error: "invalid_request",
+			error_description: "user_id and reference_id cannot be used together",
+		});
+	}
+	if (referenceId !== undefined) {
+		// The client endpoints match a reference owner through clientReference, so
+		// nobody could manage the client without it.
+		if (!opts.clientReference) {
+			throw new APIError("BAD_REQUEST", {
+				error: "invalid_request",
+				error_description: "reference_id requires the clientReference option",
+			});
+		}
+		return { referenceId };
+	}
+	if (userId !== undefined) {
+		// Not every database enforces the foreign key on oauthClient.userId.
+		if (!(await ctx.context.internalAdapter.findUserById(userId))) {
+			throw new APIError("BAD_REQUEST", {
+				error: "invalid_request",
+				error_description: "user_id does not match an existing user",
+			});
+		}
+		return { userId };
+	}
+	return undefined;
+}
+
 export function createOAuthClientEndpoint(
 	ctx: GenericEndpointContext,
 	opts: OAuthOptions<Scope[]>,
@@ -1353,16 +1393,31 @@ export async function createOAuthClientEndpoint(
 	const session = await getSessionFromCtx(ctx);
 	await assertClientPrivileges(ctx, session, opts, "create");
 	if (!session) throw new APIError("UNAUTHORIZED");
-	const referenceId = opts.clientReference
-		? await opts.clientReference({
-				user: session.user,
-				session: session.session,
+	const {
+		client_credentials_scopes: rawClientCredentialsScopes,
+		user_id: requestedUserId,
+		reference_id: requestedReferenceId,
+		...metadata
+	} = ctx.body as OAuthClientRegistrationMetadata & {
+		client_credentials_scopes?: string[];
+	};
+	const explicitOwner = settings?.admin
+		? await resolveExplicitClientOwner(ctx, opts, {
+				userId: requestedUserId ?? undefined,
+				referenceId: requestedReferenceId,
 			})
 		: undefined;
-	const { client_credentials_scopes: rawClientCredentialsScopes, ...metadata } =
-		ctx.body as OAuthClientRegistrationMetadata & {
-			client_credentials_scopes?: string[];
-		};
+	const referenceId = explicitOwner
+		? explicitOwner.referenceId
+		: await opts.clientReference?.({
+				user: session.user,
+				session: session.session,
+			});
+	const userId = explicitOwner
+		? explicitOwner.userId
+		: referenceId
+			? undefined
+			: session.session.userId;
 	const clientCredentialsScopes = settings?.admin
 		? normalizeClientCredentialsScopes(rawClientCredentialsScopes ?? [])
 		: [];
@@ -1388,7 +1443,7 @@ export async function createOAuthClientEndpoint(
 	const registrationInput: CreateOAuthClientRegistrationInput = {
 		metadata,
 		registrationSource: "managed",
-		userId: referenceId ? undefined : session.session.userId,
+		userId,
 		referenceId,
 		clientCredentialsScopes,
 		...(requestedResources ? { requestedResources } : {}),
