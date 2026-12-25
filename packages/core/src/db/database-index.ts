@@ -241,6 +241,46 @@ export function getDatabaseIndexStringLength({
 	}, defaultLength);
 }
 
+const DATABASE_ID_STRING_LENGTH = 36;
+
+/**
+ * Returns the string length for a foreign key column, taken from the column it
+ * references. SQL Server requires both lengths to match, and a shorter foreign
+ * key on MySQL rejects values that the referenced column accepts.
+ *
+ * Pass the fields and indexes of the referenced table. The id length is the
+ * fallback when that table or a bound for its column is not known.
+ */
+export function getDatabaseForeignKeyStringLength({
+	dialect,
+	fieldName,
+	fields,
+	indexes,
+}: {
+	dialect: BoundedDatabaseIndexDialect;
+	/** Logical or physical name of the referenced field. */
+	fieldName: string;
+	fields: Readonly<Record<string, DBFieldAttribute>> | undefined;
+	indexes: readonly ResolvedDBTableIndex[] | undefined;
+}): number {
+	const field =
+		fields?.[fieldName] ??
+		Object.values(fields ?? {}).find((field) => field.fieldName === fieldName);
+	if (!fields || !field || field.references?.field === "id") {
+		return DATABASE_ID_STRING_LENGTH;
+	}
+	const indexLength = getDatabaseIndexStringLength({
+		columnName: field.fieldName || fieldName,
+		dialect,
+		fields,
+		indexes: indexes ?? [],
+	});
+	if (indexLength) return indexLength;
+	return field.unique || field.sortable || field.index
+		? 255
+		: DATABASE_ID_STRING_LENGTH;
+}
+
 /**
  * Resolves and validates every table index as one portable database schema.
  *

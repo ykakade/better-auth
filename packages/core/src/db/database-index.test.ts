@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+	getDatabaseForeignKeyStringLength,
 	getDatabaseIndexName,
 	getDatabaseIndexStringLength,
 	resolveDatabaseSchemaIndexes,
 	resolveDatabaseTableIndexes,
 } from "./database-index";
-import type { DBTableIndex } from "./type";
+import type { DBFieldAttribute, DBTableIndex } from "./type";
 
 describe("database indexes", () => {
 	it("generates readable names within the portable database limit", () => {
@@ -339,6 +340,40 @@ describe("database indexes", () => {
 				indexes,
 			}),
 		).toBe(255);
+	});
+
+	it("takes the foreign key length from the referenced column", () => {
+		const fields = {
+			unique: { type: "string", unique: true, fieldName: "unique_column" },
+			compound: { type: "string" },
+			unbounded: { type: "string" },
+			userId: {
+				type: "string",
+				unique: true,
+				references: { model: "user", field: "id" },
+			},
+		} satisfies Record<string, DBFieldAttribute>;
+		const indexes = resolveDatabaseTableIndexes({
+			fields,
+			indexes: [{ fields: ["compound"], unique: true }],
+			tableName: "target",
+		});
+		const lengthOf = (fieldName: string, dialect: "mssql" | "mysql") =>
+			getDatabaseForeignKeyStringLength({
+				dialect,
+				fieldName,
+				fields,
+				indexes,
+			});
+
+		expect(lengthOf("unique", "mysql")).toBe(255);
+		expect(lengthOf("unique_column", "mssql")).toBe(255);
+		expect(lengthOf("compound", "mysql")).toBe(191);
+		expect(lengthOf("compound", "mssql")).toBe(255);
+		// The fallback and references to an id keep the id length.
+		expect(lengthOf("userId", "mysql")).toBe(36);
+		expect(lengthOf("unbounded", "mysql")).toBe(36);
+		expect(lengthOf("missing", "mysql")).toBe(36);
 	});
 
 	it("rejects duplicate field-level and table-level index metadata", () => {

@@ -70,10 +70,11 @@ const formatIndex = (field: DBFieldAttribute, tableName: string) => {
 export const mysqlResolver = {
 	handler: (ctx) => {
 		const getType = getTypeFactory((field) => ({
-			string: field.unique
-				? "varchar(255)"
-				: field.references
-					? "varchar(36)"
+			// A string field with `references` points at a unique column, because
+			// references to `id` use `foreignKeyId`. Both need the same length.
+			string:
+				field.unique || field.references
+					? "varchar(255)"
 					: field.index
 						? "varchar(191)"
 						: "text",

@@ -9,6 +9,7 @@ import {
 	diffSchema,
 	formatSchemaFinding,
 	getDatabaseFieldIndexName,
+	getDatabaseForeignKeyStringLength,
 	getDatabaseIndexStringLength,
 	getPortableDatabaseIdentifierKey,
 	invalidateSchemaChecks,
@@ -868,7 +869,7 @@ export async function getMigrations(
 					: field.unique
 						? "varchar(255)"
 						: field.references
-							? "varchar(36)"
+							? `varchar(${getForeignKeyStringLength(field, "mysql")})`
 							: field.sortable
 								? "varchar(255)"
 								: field.index
@@ -879,7 +880,7 @@ export async function getMigrations(
 					: field.unique || field.sortable
 						? "varchar(255)"
 						: field.references
-							? "varchar(36)"
+							? `varchar(${getForeignKeyStringLength(field, "mssql")})`
 							: // mssql deprecated `text`, and the alternative is `varchar(max)`.
 								// Kysely type interface doesn't support `text`, so we set this to `varchar(8000)` as
 								// that's the max length for `varchar`
@@ -1003,6 +1004,20 @@ export async function getMigrations(
 			// If resolution fails (external table), fall back to user-supplied references
 			return `${reference.model}.${reference.field}`;
 		}
+	}
+
+	function getForeignKeyStringLength(
+		field: DBFieldAttribute,
+		dialect: "mssql" | "mysql",
+	) {
+		const keys = referenceKeys.get(field);
+		const table = keys && authTables[keys.modelKey];
+		return getDatabaseForeignKeyStringLength({
+			dialect,
+			fieldName: keys?.fieldKey ?? "",
+			fields: table?.fields,
+			indexes: table && betterAuthSchema[table.modelName]?.indexes,
+		});
 	}
 
 	// Indexes are collected separately and appended last to ensure all

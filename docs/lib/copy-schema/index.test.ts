@@ -81,3 +81,29 @@ describe("copySchema indexes", () => {
 		);
 	});
 });
+
+/**
+ * @see https://github.com/better-auth/better-auth/issues/13613
+ */
+it("gives a foreign key the length of the unique column it references", () => {
+	const grant = {
+		modelName: "oauthConsent",
+		fields: [
+			{ fieldName: "id", type: "string", required: true },
+			{
+				fieldName: "clientId",
+				type: "string",
+				required: true,
+				references: { model: "oauthClient", field: "clientId" },
+			},
+		],
+	} satisfies DBSchema;
+	const generate = (dialect: Parameters<typeof copySchema>[1]["dialect"]) =>
+		copySchema(grant, { dialect, mode: "create" }).result;
+
+	expect(generate("mysql")).toContain("`clientId` varchar(255) NOT NULL");
+	expect(generate("mssql")).toContain("[clientId] varchar(255) NOT NULL");
+	expect(generate(drizzleResolver({ provider: "mysql" }))).toContain(
+		'varchar("client_id", { length: 255 })',
+	);
+});

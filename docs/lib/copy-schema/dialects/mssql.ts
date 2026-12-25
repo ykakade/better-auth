@@ -66,14 +66,12 @@ const formatIndex = (field: DBFieldAttribute, tableName: string) => {
 export const mssqlResolver = {
 	handler: (ctx) => {
 		const getType = getTypeFactory((field) => ({
+			// A string field with `references` points at a unique column, because
+			// references to `id` use `foreignKeyId`. Both need the same length.
 			string:
-				field.unique || field.sortable
+				field.unique || field.sortable || field.references || field.index
 					? "varchar(255)"
-					: field.references
-						? "varchar(36)"
-						: field.index
-							? "varchar(255)"
-							: "varchar(8000)",
+					: "varchar(8000)",
 			boolean: "smallint",
 			number: field.bigint ? "bigint" : "integer",
 			date: "datetime2(3)",

@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import {
 	getDatabaseFieldIndexName,
+	getDatabaseForeignKeyStringLength,
 	getDatabaseIndexStringLength,
 	resolveDatabaseSchemaIndexes,
 } from "@better-auth/core/db/internal";
@@ -106,6 +107,21 @@ export const generateDrizzleSchema: SchemaGenerator = async ({
 			})),
 	);
 
+	const getForeignKeyStringLength = (
+		reference: NonNullable<DBFieldAttribute["references"]>,
+	) => {
+		const modelName = getModelName(reference.model);
+		const table = Object.entries(tables).find(
+			([tableKey]) => getModelName(tableKey) === modelName,
+		)?.[1];
+		return getDatabaseForeignKeyStringLength({
+			dialect: "mysql",
+			fieldName: reference.field,
+			fields: table?.fields,
+			indexes: resolvedIndexesByTable.get(modelName),
+		});
+	};
+
 	for (const [tableKey, table] of Object.entries(tables)) {
 		if (isMigrationDisabled(tableKey)) {
 			continue;
@@ -175,7 +191,7 @@ export const generateDrizzleSchema: SchemaGenerator = async ({
 						: field.unique
 							? `varchar('${name}', { length: 255 })`
 							: field.references
-								? `varchar('${name}', { length: 36 })`
+								? `varchar('${name}', { length: ${getForeignKeyStringLength(field.references)} })`
 								: field.sortable
 									? `varchar('${name}', { length: 255 })`
 									: field.index

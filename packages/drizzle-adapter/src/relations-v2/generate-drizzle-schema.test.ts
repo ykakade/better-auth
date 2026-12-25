@@ -138,6 +138,51 @@ describe("relations-v2 schema generator", () => {
 		expect(typeErrors(code)).toEqual([]);
 	});
 
+	/**
+	 * @see https://github.com/better-auth/better-auth/issues/13613
+	 */
+	test("matches the length of a referenced mysql column", async () => {
+		const { code = "" } = await generateFor("mysql", {
+			plugins: [
+				{
+					id: "foreign-key-length",
+					schema: {
+						client: {
+							modelName: "app_client",
+							fields: {
+								clientId: {
+									type: "string",
+									unique: true,
+									fieldName: "client_id",
+								},
+							},
+						},
+						grant: {
+							fields: {
+								clientId: {
+									type: "string",
+									references: { model: "client", field: "clientId" },
+								},
+								userId: {
+									type: "string",
+									references: { model: "user", field: "id" },
+								},
+							},
+						},
+					},
+				},
+			],
+		});
+
+		expect(code).toMatch(
+			/clientId:\s*varchar\(["']client_id["'], \{ length: 255 \}\)/,
+		);
+		expect(code).toMatch(
+			/userId:\s*varchar\(["']user_id["'], \{ length: 36 \}\)/,
+		);
+		expect(typeErrors(code)).toEqual([]);
+	});
+
 	test("does not generate externally managed tables or their indexes", async () => {
 		const { code = "" } = await generate({
 			plugins: [

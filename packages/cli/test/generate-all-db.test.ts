@@ -44,6 +44,56 @@ describe("generate drizzle schema for all databases", async () => {
 		);
 	});
 
+	/**
+	 * @see https://github.com/better-auth/better-auth/issues/13613
+	 */
+	it("matches the length of a referenced MySQL column", async () => {
+		const database = drizzleAdapter({}, { provider: "mysql", schema: {} });
+		const { code } = await generateDrizzleSchema({
+			file: "test.drizzle",
+			adapter: database({}),
+			options: {
+				database,
+				plugins: [
+					{
+						id: "foreign-key-length",
+						schema: {
+							client: {
+								modelName: "app_client",
+								fields: {
+									clientId: {
+										type: "string",
+										unique: true,
+										fieldName: "client_id",
+									},
+								},
+							},
+							grant: {
+								fields: {
+									clientId: {
+										type: "string",
+										references: { model: "client", field: "clientId" },
+									},
+									userId: {
+										type: "string",
+										references: { model: "user", field: "id" },
+									},
+								},
+							},
+						},
+					},
+				],
+			},
+		});
+
+		expect(code).toMatch(
+			/clientId: varchar\(["']client_id["'], \{ length: 255 \}\)/,
+		);
+		expect(code).toMatch(
+			/userId: varchar\(["']user_id["'], \{ length: 36 \}\)/,
+		);
+	});
+
 	it("should generate drizzle schema for SQLite", async () => {
 		const schema = await generateDrizzleSchema({
 			file: "test.drizzle",

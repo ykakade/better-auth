@@ -49,13 +49,13 @@ export const drizzleResolver = (options: DrizzleResolverOptions): Resolver => {
 					string:
 						provider === "sqlite"
 							? `t.text("${fieldName}")`
-							: field.unique
+							: // A string field with `references` points at a unique column,
+								// because references to `id` use `foreignKeyId`.
+								field.unique || field.references
 								? `t.varchar("${fieldName}", { length: 255 })`
-								: field.references
-									? `t.varchar("${fieldName}", { length: 36 })`
-									: provider === "mysql" && field.index
-										? `t.varchar("${fieldName}", { length: 191 })`
-										: `t.text("${fieldName}")`,
+								: provider === "mysql" && field.index
+									? `t.varchar("${fieldName}", { length: 191 })`
+									: `t.text("${fieldName}")`,
 					boolean:
 						provider === "sqlite"
 							? `t.integer("${fieldName}")`

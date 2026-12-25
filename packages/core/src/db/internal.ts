@@ -3,6 +3,7 @@ export {
 	type BoundedDatabaseIndexDialect,
 	type DBTableIndexSource,
 	getDatabaseFieldIndexName,
+	getDatabaseForeignKeyStringLength,
 	getDatabaseIndexName,
 	getDatabaseIndexStringLength,
 	getPortableDatabaseIdentifierKey,

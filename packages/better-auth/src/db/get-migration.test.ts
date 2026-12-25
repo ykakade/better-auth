@@ -6,6 +6,8 @@ import {
 	DummyDriver,
 	MssqlAdapter,
 	MssqlQueryCompiler,
+	MysqlAdapter,
+	MysqlQueryCompiler,
 	PostgresAdapter,
 	PostgresQueryCompiler,
 } from "kysely";
@@ -1159,4 +1161,141 @@ it("preserves external table references in generated migrations", async () => {
 	expect(await compileMigrations()).toContain(
 		'"externalUserId" text not null references "external_user" ("id")',
 	);
+});
+
+/**
+ * @see https://github.com/better-auth/better-auth/issues/13613
+ */
+describe("get-migration: foreign key column length", () => {
+	function createEmptyDialect(type: "mysql" | "mssql"): Dialect {
+		return {
+			createAdapter: () =>
+				type === "mysql" ? new MysqlAdapter() : new MssqlAdapter(),
+			createDriver: () => new DummyDriver(),
+			createIntrospector: () => ({
+				async getSchemas() {
+					return [];
+				},
+				async getTables() {
+					return [];
+				},
+				async getMetadata() {
+					return { tables: [] };
+				},
+			}),
+			createQueryCompiler: () =>
+				type === "mysql" ? new MysqlQueryCompiler() : new MssqlQueryCompiler(),
+		};
+	}
+
+	type PluginSchema = NonNullable<
+		NonNullable<BetterAuthOptions["plugins"]>[number]["schema"]
+	>;
+
+	async function compile(type: "mysql" | "mssql", schema: PluginSchema) {
+		const { compileMigrations } = await getMigrations({
+			database: { dialect: createEmptyDialect(type), type },
+			plugins: [{ id: "reference-length", schema }],
+		});
+		// Drop the quoting so both dialects can share the assertions.
+		return (await compileMigrations()).replace(/[`"]/g, "");
+	}
+
+	describe.each(["mysql", "mssql"] as const)("%s", (type) => {
+		it("matches the length of a referenced unique column", async () => {
+			const sql = await compile(type, {
+				client: {
+					modelName: "app_client",
+					fields: {
+						clientId: {
+							type: "string",
+							unique: true,
+							fieldName: "client_id",
+						},
+					},
+				},
+				grant: {
+					fields: {
+						clientId: {
+							type: "string",
+							references: { model: "client", field: "clientId" },
+							index: true,
+						},
+					},
+				},
+			});
+
+			expect(sql).toContain("client_id varchar(255) not null unique");
+			expect(sql).toContain(
+				"clientId varchar(255) not null references app_client (client_id)",
+			);
+		});
+
+		it("matches a referenced column bounded by a table-level index", async () => {
+			const sql = await compile(type, {
+				client: {
+					fields: { clientId: { type: "string" } },
+					indexes: [{ fields: ["clientId"], unique: true }],
+				},
+				grant: {
+					fields: {
+						ownerClient: {
+							type: "string",
+							references: { model: "client", field: "clientId" },
+						},
+					},
+				},
+			});
+			const length = type === "mysql" ? 191 : 255;
+
+			expect(sql).toContain(`clientId varchar(${length}) not null`);
+			expect(sql).toContain(
+				`ownerClient varchar(${length}) not null references client (clientId)`,
+			);
+		});
+
+		it("keeps the id length for columns that lead to an id", async () => {
+			const sql = await compile(type, {
+				profile: {
+					fields: {
+						userId: {
+							type: "string",
+							unique: true,
+							references: { model: "user", field: "id" },
+						},
+					},
+				},
+				badge: {
+					fields: {
+						profileUserId: {
+							type: "string",
+							references: { model: "profile", field: "userId" },
+						},
+					},
+				},
+			});
+
+			expect(sql).toContain("userId varchar(36) not null references user (id)");
+			expect(sql).toContain(
+				"profileUserId varchar(36) not null references profile (userId)",
+			);
+		});
+
+		it("keeps the id length when the referenced table is unknown", async () => {
+			const sql = await compile(type, {
+				audit: {
+					fields: {
+						externalCode: {
+							type: "string",
+							references: { model: "external_table", field: "code" },
+						},
+					},
+				},
+			});
+
+			expect(sql).toContain(
+				"externalCode varchar(36) not null references external_table (code)",
+			);
+		});
+	});
 });
