@@ -163,3 +163,23 @@ Local development [allows requests by default](https://vercel.com/docs/botid/loc
 * `siteVerifyURLOverride` (optional - token-based providers only): overrides the captcha verification URL.
 * `checkBotId` (required for *Vercel BotID*): Vercel's server-side check function, imported from `botid/server` in your application. Wrap it in a function if you need to pass SDK options.
 * `validateRequest` (optional - only *Vercel BotID*): custom validation logic. Return `true` to allow the request, `false` to reject it. By default, only results with `isBot: false` are allowed.
+
+### Per-endpoint actions and scores
+
+For Google reCAPTCHA v3 and Cloudflare Turnstile, set `expectedAction` to the action your client requests for the form. A token issued for a different action will fail verification. With reCAPTCHA v3, you can also set a different `minScore` for each form.
+
+```ts
+captcha({
+    provider: "google-recaptcha",
+    secretKey: process.env.RECAPTCHA_SECRET_KEY!,
+    expectedAction: "reset",
+    minScore: 0.5,
+    endpoints: [
+        { path: "/sign-in/*", expectedAction: "login" },
+        { path: "/sign-up/email", expectedAction: "register", minScore: 0.7 },
+        "/request-password-reset",
+    ],
+})
+```
+
+The first matching entry wins, so put specific paths before broader wildcards. Omitted fields inherit the plugin settings. In this example, sign-in requires a score of at least `0.5`, and the password reset path uses both the `reset` action and the `0.5` threshold.

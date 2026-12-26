@@ -1213,6 +1213,116 @@ describe("captcha", async () => {
 		});
 	});
 
+	/**
+	 * @see https://github.com/better-auth/better-auth/issues/12960
+	 */
+	describe("endpoint overrides", () => {
+		const fetchOptions = { headers: { "x-captcha-response": "token" } };
+
+		it("keeps actions and score thresholds separate across forms", async () => {
+			const { client, testUser } = await getTestInstance({
+				plugins: [
+					captcha({
+						provider: "google-recaptcha",
+						secretKey: "secret",
+						expectedAction: "register",
+						minScore: 0.6,
+						endpoints: [
+							{ path: "/sign-in/email", expectedAction: "login" },
+							{ path: "/sign-up/email", minScore: 0.8 },
+						],
+					}),
+				],
+			});
+			const signIn = () =>
+				client.signIn.email({
+					email: testUser.email,
+					password: testUser.password,
+					fetchOptions,
+				});
+			const signUp = () =>
+				client.signUp.email({
+					name: "New user",
+					email: "new@example.com",
+					password: testUser.password,
+					fetchOptions,
+				});
+			const token = (action: string, score: number) =>
+				mockBetterFetch.mockResolvedValue({
+					data: { success: true, action, score },
+				});
+
+			token("register", 0.9);
+			expect((await signIn()).error?.code).toBe("VERIFICATION_FAILED");
+			token("login", 0.55);
+			expect((await signIn()).error?.code).toBe("VERIFICATION_FAILED");
+			token("login", 0.9);
+			expect((await signIn()).data?.user.email).toBe(testUser.email);
+			expect((await signUp()).error?.code).toBe("VERIFICATION_FAILED");
+			token("register", 0.7);
+			expect((await signUp()).error?.code).toBe("VERIFICATION_FAILED");
+			token("register", 0.8);
+			expect((await signUp()).data?.user.email).toBe("new@example.com");
+		});
+
+		it("uses the first matching wildcard and preserves a zero threshold", async () => {
+			const { client, testUser } = await getTestInstance({
+				plugins: [
+					captcha({
+						provider: "google-recaptcha",
+						secretKey: "secret",
+						minScore: 0.9,
+						endpoints: [{ path: "/sign-in/*", minScore: 0 }, "/sign-in/email"],
+					}),
+				],
+			});
+			mockBetterFetch.mockResolvedValue({ data: { success: true, score: 0 } });
+			const result = await client.signIn.email({
+				email: testUser.email,
+				password: testUser.password,
+				fetchOptions,
+			});
+			expect(result.data?.user.email).toBe(testUser.email);
+		});
+
+		it("overrides the Turnstile action only on matching paths", async () => {
+			const { client, testUser } = await getTestInstance({
+				plugins: [
+					captcha({
+						provider: "cloudflare-turnstile",
+						secretKey: "secret",
+						expectedAction: "register",
+						endpoints: [
+							{ path: "/sign-in/*", expectedAction: "login" },
+							"/sign-up/email",
+						],
+					}),
+				],
+			});
+			const signIn = () =>
+				client.signIn.email({
+					email: testUser.email,
+					password: testUser.password,
+					fetchOptions,
+				});
+			mockBetterFetch.mockResolvedValue({
+				data: { success: true, action: "register" },
+			});
+			expect((await signIn()).error?.code).toBe("VERIFICATION_FAILED");
+			mockBetterFetch.mockResolvedValue({
+				data: { success: true, action: "login" },
+			});
+			expect((await signIn()).data?.user.email).toBe(testUser.email);
+			const result = await client.signUp.email({
+				name: "New user",
+				email: "new@example.com",
+				password: testUser.password,
+				fetchOptions,
+			});
+			expect(result.error?.code).toBe("VERIFICATION_FAILED");
+		});
+	});
+
 	describe("action and hostname binding", async () => {
 		it("rejects a Turnstile token whose action does not match expectedAction", async () => {
 			const log = vi.fn();

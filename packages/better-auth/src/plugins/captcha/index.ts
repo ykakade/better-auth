@@ -34,15 +34,17 @@ export const captcha = (options: CaptchaOptions) =>
 				const basePath = new URL(ctx.baseURL).pathname;
 				const pathname = normalizePathname(request.url, basePath);
 
-				const match = endpoints.some((endpoint) =>
-					endpoint.includes("*")
-						? wildcardMatch(endpoint)(pathname)
-						: endpoint === pathname,
-				);
+				const match = endpoints.find((endpoint) => {
+					const path = typeof endpoint === "string" ? endpoint : endpoint.path;
+					return path.includes("*")
+						? wildcardMatch(path)(pathname)
+						: path === pathname;
+				});
 
-				if (!match) {
+				if (match === undefined) {
 					return undefined;
 				}
+				const overrides = typeof match === "string" ? undefined : match;
 
 				if (options.provider === Providers.VERCEL_BOTID) {
 					return await verifyHandlers.vercelBotId({
@@ -81,7 +83,7 @@ export const captcha = (options: CaptchaOptions) =>
 					return await verifyHandlers.cloudflareTurnstile({
 						...handlerParams,
 						logger: ctx.logger,
-						expectedAction: options.expectedAction,
+						expectedAction: overrides?.expectedAction ?? options.expectedAction,
 						allowedHostnames: options.allowedHostnames,
 					});
 				}
@@ -89,8 +91,8 @@ export const captcha = (options: CaptchaOptions) =>
 				if (options.provider === Providers.GOOGLE_RECAPTCHA) {
 					return await verifyHandlers.googleRecaptcha({
 						...handlerParams,
-						minScore: options.minScore,
-						expectedAction: options.expectedAction,
+						minScore: overrides?.minScore ?? options.minScore,
+						expectedAction: overrides?.expectedAction ?? options.expectedAction,
 						allowedHostnames: options.allowedHostnames,
 					});
 				}

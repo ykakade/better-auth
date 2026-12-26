@@ -2,18 +2,28 @@ import type { Providers } from "./constants";
 
 export type Provider = (typeof Providers)[keyof typeof Providers];
 
-export interface BaseCaptchaOptions {
+type ActionEndpoint<Score extends number = never> = {
+	/** Exact path or wildcard pattern relative to the auth base path. */
+	path: string;
+	/** Override the expected token action for this path. */
+	expectedAction?: string | undefined;
+	/** Override the minimum reCAPTCHA v3 score for this path. */
+	minScore?: Score | undefined;
+};
+
+export interface BaseCaptchaOptions<TEndpoint = never> {
 	secretKey: string;
 	/**
 	 * Paths where captcha verification is enforced, relative to the auth base
 	 * path. Paths match exactly unless they include wildcards, such as
-	 * `/sign-in/*` or `/sign-in/**`.
+	 * `/sign-in/*` or `/sign-in/**`. The first matching entry wins.
 	 */
-	endpoints?: string[] | undefined;
+	endpoints?: (string | TEndpoint)[] | undefined;
 	siteVerifyURLOverride?: string | undefined;
 }
 
-export interface GoogleRecaptchaOptions extends BaseCaptchaOptions {
+export interface GoogleRecaptchaOptions
+	extends BaseCaptchaOptions<ActionEndpoint<number>> {
 	provider: typeof Providers.GOOGLE_RECAPTCHA;
 	minScore?: number | undefined;
 	/**
@@ -29,7 +39,8 @@ export interface GoogleRecaptchaOptions extends BaseCaptchaOptions {
 	allowedHostnames?: string[] | undefined;
 }
 
-export interface CloudflareTurnstileOptions extends BaseCaptchaOptions {
+export interface CloudflareTurnstileOptions
+	extends BaseCaptchaOptions<ActionEndpoint> {
 	provider: typeof Providers.CLOUDFLARE_TURNSTILE;
 	/**
 	 * Expected Turnstile `action`. When set, a verification whose action does
