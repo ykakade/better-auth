@@ -429,6 +429,10 @@ export function updateApiKey({
 			}
 
 			if (permissions !== undefined) {
+				if (apiKey.followOwnerPermissions) {
+					const msg = ERROR_CODES.FOLLOW_OWNER_PERMISSIONS_CONFLICT;
+					throw APIError.from("BAD_REQUEST", msg);
+				}
 				//@ts-expect-error - we need this to be a string to save into DB.
 				newValues.permissions = JSON.stringify(permissions);
 			}

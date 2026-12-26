@@ -214,6 +214,12 @@ export function listApiKeys({
 															additionalProperties: true,
 															description: "Extra metadata about the apiKey",
 														},
+														followOwnerPermissions: {
+															type: "boolean",
+															nullable: true,
+															description:
+																"Whether permission checks use the owner's current permissions. Only present when enabled in the configuration",
+														},
 														permissions: {
 															type: "string",
 															nullable: true,

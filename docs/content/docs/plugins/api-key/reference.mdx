@@ -245,7 +245,7 @@ export const auth = betterAuth({
 });
 ```
 
-`permissions` <span className="opacity-70">`{ defaultPermissions?: Statements | ((referenceId: string, ctx: GenericEndpointContext) => Statements | Promise<Statements>) }`</span>
+`permissions` <span className="opacity-70">`{ defaultPermissions?: Statements | ((referenceId: string, ctx: GenericEndpointContext) => Statements | Promise<Statements>), followOwner?: boolean | { hasPermission?: (data) => boolean | Promise<boolean> } }`</span>
 
 Permissions for the API key.
 
@@ -256,6 +256,10 @@ Read more about permissions [below](#permissions).
     `defaultPermissions` <span className="opacity-70">`Statements | ((referenceId: string, ctx: GenericEndpointContext) => Statements | Promise<Statements>)`</span>
 
     The default permissions for the API key. The `referenceId` is either the user ID or organization ID depending on the `references` setting.
+
+    `followOwner` <span className="opacity-70">`boolean | { hasPermission?: (data: { user, permissions, ctx }) => boolean | Promise<boolean> }`</span>
+
+    Allow the server to issue user-owned keys that use their owner's current permissions. Default is `false`. Read more [below](#following-the-owners-permissions).
   </Accordion>
 </Accordions>
 
@@ -379,6 +383,64 @@ const apiKey = await auth.api.updateApiKey({
   },
   headers: user_headers,
 });
+```
+
+### Following the Owner's Permissions
+
+By default, the permissions stored on a key are fixed. If the owner's role changes, the key keeps its old permissions.
+
+For personal keys, such as a key for a CLI, you can instead check each request against what the owner is allowed to do right now. Enable `followOwner`. By default, it uses the roles configured in the [admin plugin](/docs/plugins/admin#access-control):
+
+```ts title="auth.ts"
+import { betterAuth } from "better-auth"
+import { admin } from "better-auth/plugins"
+import { apiKey } from "@better-auth/api-key"
+
+export const auth = betterAuth({
+  plugins: [
+    admin({ ac, roles }),
+    apiKey({
+      permissions: {
+        followOwner: true,
+      },
+    }),
+  ],
+});
+```
+
+This adds a `followOwnerPermissions` field to the `apikey` table, so [generate or migrate your schema](/docs/concepts/cli) after you enable it.
+
+Then issue the key from the server with `followOwnerPermissions`:
+
+```ts title="create-api-key.ts"
+const apiKey = await auth.api.createApiKey({
+  body: {
+    userId: "userId",
+    followOwnerPermissions: true,
+  },
+});
+```
+
+`verifyApiKey` now allows an action after the owner gains it and denies it after the owner loses it. You don't need to edit or reissue the key, or enable `enableSessionForAPIKeys`.
+
+* Pass the required `permissions` to `verifyApiKey`. Without them, no permission check runs.
+* Disabled and expired keys are still rejected. A permission check also fails if the owner is banned or no longer exists.
+* Keys created without `followOwnerPermissions` keep their fixed permissions.
+* The key can't have its own permissions. `defaultPermissions` don't apply to it, and setting `permissions` on it returns an error.
+* Organization-owned keys are not supported.
+
+If you don't use the admin plugin's roles, provide your own check. Only `true` allows the request:
+
+```ts title="auth.ts"
+apiKey({
+  permissions: {
+    followOwner: {
+      hasPermission: async ({ user, permissions, ctx }) => {
+        return await canUser(user.id, permissions);
+      },
+    },
+  },
+})
 ```
 
 ### Permissions Structure
@@ -531,6 +593,13 @@ export const apiKeyTableFields = [
 		name: "permissions",
 		type: "string",
 		description: "The permissions of the key.",
+		isOptional: true,
+	},
+	{
+		name: "followOwnerPermissions",
+		type: "boolean",
+		description:
+			"Whether permission checks use the owner's current permissions. Only added when `permissions.followOwner` is enabled.",
 		isOptional: true,
 	},
 	{

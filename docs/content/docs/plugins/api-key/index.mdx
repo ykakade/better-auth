@@ -157,6 +157,11 @@ You can view the [API Key plugin options](/docs/plugins/api-key/reference#api-ke
        * @serverOnly
        */
       permissions?: Record<string, string[]>
+      /**
+       * Check permissions against the owner's current permissions instead of permissions stored on the key. Requires `permissions.followOwner` in the plugin configuration. server-only.
+       * @serverOnly
+       */
+      followOwnerPermissions?: boolean
   }
   ```
 </APIMethod>

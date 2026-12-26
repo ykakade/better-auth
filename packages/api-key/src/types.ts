@@ -4,13 +4,37 @@ import type {
 	HookEndpointContext,
 	LiteralString,
 } from "@better-auth/core";
-import type { SecondaryStorage } from "@better-auth/core/db";
+import type { SecondaryStorage, User } from "@better-auth/core/db";
 import type { Statements } from "better-auth/plugins/access";
 import type { InferOptionSchema } from "better-auth/types";
 import type { apiKeySchema } from "./schema";
 
 export interface ApiKeyOptions {
 	schema?: InferOptionSchema<ReturnType<typeof apiKeySchema>> | undefined;
+}
+
+export interface FollowOwnerPermissionsOptions {
+	/**
+	 * Decide whether the key's owner currently has every requested permission.
+	 *
+	 * The user is read from the database on each check. Only `true` allows the
+	 * request; any other result, or an error, denies it.
+	 *
+	 * By default, the roles configured in the admin plugin are used.
+	 */
+	hasPermission?:
+		| ((data: {
+				/**
+				 * The user that owns the API key
+				 */
+				user: User & Record<string, unknown>;
+				/**
+				 * The permissions passed to `verifyApiKey`
+				 */
+				permissions: Record<string, string[]>;
+				ctx: GenericEndpointContext;
+		  }) => Awaitable<boolean>)
+		| undefined;
 }
 
 export interface ApiKeyConfigurationOptions {
@@ -215,6 +239,21 @@ export interface ApiKeyConfigurationOptions {
 							referenceId: string,
 							ctx: GenericEndpointContext,
 					  ) => Awaitable<Statements>);
+				/**
+				 * Allow the server to issue user-owned keys with
+				 * `followOwnerPermissions: true`. Permission checks on those keys use
+				 * the owner's current permissions instead of permissions stored on the
+				 * key. Keys created without that flag are not affected.
+				 *
+				 * Pass `true` to use the roles configured in the admin plugin, or an
+				 * object with `hasPermission` to use your own permission system.
+				 *
+				 * Enabling this adds a `followOwnerPermissions` field to the `apikey`
+				 * table, so a database migration is required.
+				 *
+				 * @default false
+				 */
+				followOwner?: boolean | FollowOwnerPermissionsOptions | undefined;
 		  }
 		| undefined;
 	/**
@@ -365,4 +404,9 @@ export type ApiKey = {
 				[key: string]: string[];
 		  } | null)
 		| undefined;
+	/**
+	 * Whether permission checks use the owner's current permissions instead of
+	 * `permissions`. Only present when `permissions.followOwner` is enabled.
+	 */
+	followOwnerPermissions?: boolean | null | undefined;
 };

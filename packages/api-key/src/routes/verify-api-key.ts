@@ -13,6 +13,7 @@ import {
 	migrateDoubleStringifiedMetadata,
 	setApiKey,
 } from "../adapter";
+import { ownerHasPermission } from "../owner-permissions";
 import { evaluateRateLimit } from "../rate-limit";
 import type { apiKeySchema } from "../schema";
 import type { ApiKey } from "../types";
@@ -114,7 +115,18 @@ export async function validateApiKey({
 		}
 	}
 
-	if (permissions) {
+	// Stored permissions take priority, so a key that was given fixed permissions
+	// never gains more than those.
+	if (
+		permissions &&
+		apiKey.followOwnerPermissions &&
+		!apiKey.permissions &&
+		opts.permissions?.followOwner
+	) {
+		if (!(await ownerHasPermission(ctx, apiKey, opts, permissions))) {
+			throw APIError.from("UNAUTHORIZED", ERROR_CODES.KEY_NOT_FOUND);
+		}
+	} else if (permissions) {
 		const apiKeyPermissions = apiKey.permissions
 			? safeJSONParse<{
 					[key: string]: string[];

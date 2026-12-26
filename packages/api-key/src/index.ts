@@ -108,8 +108,22 @@ export function apiKey(
 		})),
 	] as PredefinedApiKeyOptions[];
 
+	if (
+		configurations.some(
+			(config) =>
+				config.permissions?.followOwner && config.references === "organization",
+		)
+	) {
+		throw new BetterAuthError(
+			"`permissions.followOwner` is only supported for user-owned API keys in the api-key plugin.",
+		);
+	}
+
 	const schema = mergeSchema(
 		apiKeySchema({
+			followOwnerPermissions: configurations.some(
+				(config) => !!config.permissions?.followOwner,
+			),
 			defaultRateLimitMax:
 				(configurations.length === 1
 					? configurations[0]?.rateLimit.maxRequests

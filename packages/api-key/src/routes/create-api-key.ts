@@ -9,6 +9,7 @@ import { API_KEY_TABLE_NAME, API_KEY_ERROR_CODES as ERROR_CODES } from "..";
 import { defaultKeyHasher } from "../";
 import { setApiKey } from "../adapter";
 import { checkOrgApiKeyPermission } from "../org-authorization";
+import { assertCanFollowOwner } from "../owner-permissions";
 import type { apiKeySchema } from "../schema";
 import type { ApiKey } from "../types";
 import { getDate } from "../utils";
@@ -91,6 +92,13 @@ const createApiKeyBodySchema = z.object({
 		.record(z.string(), z.array(z.string()))
 		.meta({
 			description: "Permissions of the Api Key.",
+		})
+		.optional(),
+	followOwnerPermissions: z
+		.boolean()
+		.meta({
+			description:
+				"Check permissions against the owner's current permissions instead of permissions stored on the key. Requires `permissions.followOwner` in the configuration. server-only.",
 		})
 		.optional(),
 	userId: z.coerce
@@ -251,6 +259,12 @@ export function createApiKey({
 												},
 												description: "Permissions associated with the key",
 											},
+											followOwnerPermissions: {
+												type: "boolean",
+												nullable: true,
+												description:
+													"Whether permission checks use the owner's current permissions. Only present when enabled in the configuration",
+											},
 										},
 										required: [
 											"id",
@@ -281,6 +295,7 @@ export function createApiKey({
 				refillAmount,
 				refillInterval,
 				permissions,
+				followOwnerPermissions,
 				rateLimitMax,
 				rateLimitTimeWindow,
 				rateLimitEnabled,
@@ -309,6 +324,7 @@ export function createApiKey({
 					rateLimitTimeWindow !== undefined ||
 					rateLimitEnabled !== undefined ||
 					permissions !== undefined ||
+					followOwnerPermissions !== undefined ||
 					remaining !== null
 				);
 			})();
@@ -368,6 +384,14 @@ export function createApiKey({
 					}
 					referenceId = (sessionUserId || ctxUserId) as string;
 				}
+			}
+
+			if (followOwnerPermissions) {
+				if (permissions) {
+					const msg = ERROR_CODES.FOLLOW_OWNER_PERMISSIONS_CONFLICT;
+					throw APIError.from("BAD_REQUEST", msg);
+				}
+				assertCanFollowOwner(ctx, opts);
 			}
 
 			// if metadata is defined, than check that it's an object.
@@ -445,11 +469,14 @@ export function createApiKey({
 				);
 			}
 
-			const defaultPermissions = opts.permissions?.defaultPermissions
-				? typeof opts.permissions.defaultPermissions === "function"
-					? await opts.permissions.defaultPermissions(referenceId, ctx)
-					: opts.permissions.defaultPermissions
-				: undefined;
+			// Default permissions are fixed at creation, so they don't apply to a key
+			// that follows its owner.
+			const defaultPermissions =
+				!followOwnerPermissions && opts.permissions?.defaultPermissions
+					? typeof opts.permissions.defaultPermissions === "function"
+						? await opts.permissions.defaultPermissions(referenceId, ctx)
+						: opts.permissions.defaultPermissions
+					: undefined;
 			const permissionsToApply = permissions
 				? JSON.stringify(permissions)
 				: defaultPermissions
@@ -490,6 +517,9 @@ export function createApiKey({
 				requestCount: 0,
 				//@ts-expect-error - we intentionally save the permissions as string on DB.
 				permissions: permissionsToApply,
+				...(opts.permissions?.followOwner
+					? { followOwnerPermissions: followOwnerPermissions ?? false }
+					: {}),
 			};
 
 			if (metadata) {

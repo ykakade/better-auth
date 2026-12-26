@@ -4,9 +4,16 @@ import { parseJSON } from "better-auth/client";
 export const apiKeySchema = ({
 	defaultRateLimitMax,
 	defaultTimeWindow,
+	followOwnerPermissions,
 }: {
 	defaultTimeWindow: number;
 	defaultRateLimitMax: number;
+	/**
+	 * Whether any configuration can issue keys that follow their owner's
+	 * permissions. The field is left out otherwise, so that existing databases
+	 * don't need a migration.
+	 */
+	followOwnerPermissions: boolean;
 }) =>
 	({
 		apikey: {
@@ -182,6 +189,19 @@ export const apiKeySchema = ({
 					required: false,
 					input: false,
 				},
+				...(followOwnerPermissions
+					? {
+							/**
+							 * Whether permission checks use the owner's current permissions.
+							 */
+							followOwnerPermissions: {
+								type: "boolean" as const,
+								required: false,
+								input: false as const,
+								defaultValue: false,
+							},
+						}
+					: {}),
 				/**
 				 * Any additional metadata you want to store with the key.
 				 */

@@ -32,6 +32,12 @@ export const API_KEY_ERROR_CODES = defineErrorCodes({
 		"API Key getter returned an invalid key type. Expected string.",
 	SERVER_ONLY_PROPERTY:
 		"The property you're trying to set can only be set from the server auth instance only.",
+	FOLLOW_OWNER_PERMISSIONS_DISABLED:
+		"API keys that follow their owner's permissions are not enabled for this configuration.",
+	FOLLOW_OWNER_PERMISSIONS_CONFLICT:
+		"An API key that follows its owner's permissions can't have its own permissions.",
+	ADMIN_PLUGIN_REQUIRED:
+		"API keys that follow their owner's permissions require the admin plugin or a custom `permissions.followOwner.hasPermission` function.",
 	FAILED_TO_UPDATE_API_KEY: "Failed to update API key",
 	NAME_REQUIRED: "API Key name is required.",
 	ORGANIZATION_ID_REQUIRED:
