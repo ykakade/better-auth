@@ -713,6 +713,52 @@ If an API key is validated from your `customAPIKeyValidator`, we still must matc
 However, by providing this custom function, you can improve the performance of the API key verification process,
 as all failed keys can be invalidated without having to query your database.
 
+## Verify keys without an auth instance
+
+On serverless and edge runtimes, checking an API key is often the only auth work a request does. `verifyApiKey` from `@better-auth/api-key/verify` checks a key with a database adapter and your `apiKey()` options, so you don't need to load a full Better Auth instance.
+
+Keep the options in a file that both your auth config and your verification code can import:
+
+```ts title="api-key-options.ts"
+import type { ApiKeyConfigurationOptions } from "@better-auth/api-key"
+
+export const apiKeyOptions = {
+  enableMetadata: true,
+  rateLimit: { maxRequests: 100, timeWindow: 1000 * 60 },
+} satisfies ApiKeyConfigurationOptions
+```
+
+```ts title="worker.ts"
+import { verifyApiKey } from "@better-auth/api-key/verify"
+import { drizzleAdapter } from "@better-auth/drizzle-adapter"
+import { apiKeyOptions } from "./api-key-options"
+import { db, schema } from "./db"
+
+const { valid, error, key } = await verifyApiKey({
+  key: request.headers.get("x-api-key") ?? "",
+  adapter: drizzleAdapter(db, { provider: "pg", schema }),
+  options: apiKeyOptions,
+  permissions: { projects: ["read"] }, // optional
+})
+```
+
+It runs the same checks as `auth.api.verifyApiKey`, returns the same result, and counts usage against the same quota and rate limit.
+
+Pass the same values your auth instance uses for these options:
+
+* `adapter`: The adapter you pass to `database`. An initialized adapter also works. A direct database connection, such as a `pg` pool, doesn't.
+* `options`: The first argument of `apiKey()`, either one configuration or an array.
+* `schema`: The `schema` from the second argument of `apiKey()`, if you use one.
+* `secondaryStorage`: Required if a configuration uses `storage: "secondary-storage"` without `customStorage`.
+* `advanced`: Pass `database` if you set `generateId`, and `backgroundTasks` if you use `deferUpdates`.
+* `logger`: Your logger options.
+
+You can also pass `configId` to only accept keys from one configuration.
+
+<Callout type="warn">
+  Hooks and other plugins don't run. `customAPIKeyValidator` needs an endpoint context, so `verifyApiKey` throws if a configuration that could apply to the key sets one. Without a `configId`, that means any configuration.
+</Callout>
+
 ## Metadata
 
 We allow you to store metadata alongside your API keys. This is useful for storing information about the key, such as a subscription plan for example.
