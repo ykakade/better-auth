@@ -1836,19 +1836,19 @@ describe("oauth token - refresh_token", async () => {
 		});
 
 		/**
-		 * A request that reads the parent after the other's CAS presents a reused
-		 * token, so it revokes the family (RFC 9700 §4.14.2), including the new
-		 * refresh token the winner is still issuing.
+		 * Reusing an already-rotated token revokes the family (RFC 9700 §4.14.2),
+		 * including the refresh token another rotation is still issuing.
 		 *
 		 * @see https://datatracker.ietf.org/doc/html/rfc9700#section-4.14.2
 		 */
 		it("fails an in-flight rotation with invalid_grant when reuse revokes its family", async () => {
-			const parentToken = await issueParentRefreshToken();
+			const rotatedToken = await issueParentRefreshToken();
+			const parentToken = (await refresh(rotatedToken)).data!.refresh_token!;
 			const insert = await holdNextAccessTokenInsert();
 			try {
 				const rotating = refresh(parentToken);
 				await insert.reached;
-				const reused = await refresh(parentToken);
+				const reused = await refresh(rotatedToken);
 				insert.release();
 				const rotated = await rotating;
 
@@ -2487,23 +2487,23 @@ describe("oauth token - refresh_token reuse interval", async () => {
 			"offline_access",
 		]);
 		const context = await authorizationServer.$context;
-		const originalUpdate = context.adapter.update.bind(context.adapter);
-		const update = vi.spyOn(context.adapter, "update");
+		const originalIncrementOne = context.adapter.incrementOne.bind(
+			context.adapter,
+		);
+		const incrementOne = vi.spyOn(context.adapter, "incrementOne");
 		const loggerError = vi
 			.spyOn(context.logger, "error")
 			.mockImplementation(() => undefined);
-		update.mockImplementation(async (...args) => {
+		incrementOne.mockImplementation(async (...args) => {
 			const [params] = args;
 			if (
 				params.model === "oauthRefreshToken" &&
-				Object.prototype.hasOwnProperty.call(
-					params.update,
-					"rotationReplayResponse",
-				)
+				params.set &&
+				Object.hasOwn(params.set, "rotationReplayResponse")
 			) {
 				throw new Error("replay cache unavailable");
 			}
-			return originalUpdate(...args);
+			return originalIncrementOne(...args);
 		});
 
 		try {
@@ -2521,7 +2521,7 @@ describe("oauth token - refresh_token reuse interval", async () => {
 			expect(next.data?.refresh_token).toBeDefined();
 			expect(next.data?.refresh_call).toBe("2");
 		} finally {
-			update.mockRestore();
+			incrementOne.mockRestore();
 			loggerError.mockRestore();
 		}
 	});
@@ -6422,18 +6422,20 @@ describe("oauth token - in-flight issuance without foreign keys", async () => {
 	it("fails an in-flight rotation and keeps no access token when reuse revokes its family", async () => {
 		const { code, codeVerifier } = await authorize();
 		const issued = await redeem(code, codeVerifier);
-		const parentToken = issued.data!.refresh_token!;
+		const rotatedToken = issued.data!.refresh_token!;
+		const parentToken = (await refresh(rotatedToken)).data!.refresh_token!;
 		const insert = await holdNext("create", (m) => m === "oauthAccessToken");
 		try {
 			const rotating = refresh(parentToken);
 			await insert.reached;
-			const reused = await refresh(parentToken);
+			const reused = await refresh(rotatedToken);
 			insert.release();
 			const rotated = await rotating;
 
 			expect(reused.error).toMatchObject({ error: "invalid_grant" });
 			expect(rotated.error).toMatchObject({ error: "invalid_grant" });
 			expect(database.oauthAccessToken).toHaveLength(0);
+			expect(database.oauthRefreshToken).toHaveLength(0);
 		} finally {
 			insert.restore();
 		}
@@ -6486,7 +6488,8 @@ describe("oauth token - in-flight issuance without foreign keys", async () => {
 	it("removes an access token stored between the revocation's deletes", async () => {
 		const { code, codeVerifier } = await authorize();
 		const issued = await redeem(code, codeVerifier);
-		const parentToken = issued.data!.refresh_token!;
+		const rotatedToken = issued.data!.refresh_token!;
+		const parentToken = (await refresh(rotatedToken)).data!.refresh_token!;
 		const insert = await holdNext("create", (m) => m === "oauthAccessToken");
 		const familyDelete = await holdNext(
 			"deleteMany",
@@ -6497,7 +6500,7 @@ describe("oauth token - in-flight issuance without foreign keys", async () => {
 			await insert.reached;
 			// Reuse deletes the family's access tokens, then waits before
 			// deleting its refresh tokens.
-			const reusing = refresh(parentToken);
+			const reusing = refresh(rotatedToken);
 			await familyDelete.reached;
 			insert.release();
 			const rotated = await rotating;
