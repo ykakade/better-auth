@@ -53,6 +53,10 @@ const server = HttpRouter.serve(routes).pipe(
 Layer.launch(server).pipe(NodeRuntime.runMain);
 ```
 
+## Use a Drizzle Effect database
+
+If your app uses one of Drizzle's Effect drivers, such as `drizzle-orm/effect-postgres`, see the [Drizzle adapter for Effect](/docs/adapters/drizzle#effect).
+
 ## Cross-origin requests
 
 If your frontend runs on a different origin, allow it in both the Effect server's CORS middleware and Better Auth's `trustedOrigins`. The middleware applies to every route, so list only the origins that need cookie access.

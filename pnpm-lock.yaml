@@ -750,15 +750,27 @@ importers:
       '@better-auth/test-utils':
         specifier: workspace:*
         version: link:../../../../packages/test-utils
+      '@effect/sql-mysql2':
+        specifier: ^4.2.2
+        version: 4.2.2(@types/node@25.9.4)(effect@4.2.2)
+      '@effect/sql-pg':
+        specifier: ^4.2.2
+        version: 4.2.2(effect@4.2.2)
+      '@effect/sql-sqlite-node':
+        specifier: ^4.2.2
+        version: 4.2.2(effect@4.2.2)
       better-auth:
         specifier: workspace:*
         version: link:../../../../packages/better-auth
       drizzle-kit:
         specifier: 1.0.0-rc.6
-        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6)
+        version: 1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-mysql2@4.2.2(@types/node@25.9.4)(effect@4.2.2))(@effect/sql-pg@4.2.2(effect@4.2.2))(@effect/sql-sqlite-node@4.2.2(effect@4.2.2))(effect@4.2.2)(mysql2@3.25.0(@types/node@25.9.4)))
       drizzle-orm:
         specifier: 1.0.0-rc.6
-        version: 1.0.0-rc.6
+        version: 1.0.0-rc.6(@effect/sql-mysql2@4.2.2(@types/node@25.9.4)(effect@4.2.2))(@effect/sql-pg@4.2.2(effect@4.2.2))(@effect/sql-sqlite-node@4.2.2(effect@4.2.2))(effect@4.2.2)(mysql2@3.25.0(@types/node@25.9.4))
+      effect:
+        specifier: ^4.2.2
+        version: 4.2.2
 
   e2e/adapter/test/kysely-adapter:
     devDependencies:
@@ -1718,6 +1730,9 @@ importers:
       drizzle-orm:
         specifier: ^0.45.2
         version: 0.45.4
+      effect:
+        specifier: ^4.2.2
+        version: 4.2.2
       tsdown:
         specifier: 'catalog:'
         version: 0.23.1(publint@0.3.21)(typescript@6.0.3)
@@ -3311,6 +3326,21 @@ packages:
 
   '@dxup/unimport@0.1.2':
     resolution: {integrity: sha512-/B8YJGPzaYq1NbsQmwgP8EZqg40NpTw4ZB3suuI0TplbxKHeK94jeaawLmVhCv+YwUnOpiWEz9U6SeThku/8JQ==}
+
+  '@effect/sql-mysql2@4.2.2':
+    resolution: {integrity: sha512-lpAGgtLtQP+ytChlJGo5WLYfQlLLAQ76DMdhPbZF5xpXlhYKlyBpVp9CrZ3FEgYPVZsYPB3c90ht/NLJ5jZJLA==}
+    peerDependencies:
+      effect: ^4.2.2
+
+  '@effect/sql-pg@4.2.2':
+    resolution: {integrity: sha512-TV/WWBHvUZEfY9sPCDDi/+I08vxo9AVnK3eREOc5XC2AnWJT2SZ27X5A+AZnox2ZNvDqSqxDlGWskGIkv8zp4Q==}
+    peerDependencies:
+      effect: ^4.2.2
+
+  '@effect/sql-sqlite-node@4.2.2':
+    resolution: {integrity: sha512-lsYytaC/NWWtFsWT1qH6eFfMb4mqt9fpJJpdYRkhoX8+jz4vNKQHWYketAZyWoqt28E0gLB6owPuZvif5FklnA==}
+    peerDependencies:
+      effect: ^4.2.2
 
   '@electric-sql/pglite-socket@0.1.3':
     resolution: {integrity: sha512-LAciWM0M1dCL8hlsxu2venbVZcdxema0BtDfpWYVqr+Y468UADw0pFWidhKw1M8sfJ8rdLT71tjMmnirf/IZRQ==}
@@ -9811,6 +9841,9 @@ packages:
 
   effect@3.22.6:
     resolution: {integrity: sha512-9BPRUonaI5QXfm7Ce64XuNtLGuCnOnc/1WtNohCArIPm2MWI9B4X7H4rbcF1hGxRb7pC0l9+7qoftkOfW0zfeg==}
+
+  effect@4.2.2:
+    resolution: {integrity: sha512-iYBilUlMJY+NaRfUTB9XmljxG4Dm/q7NDTo6CP5qocYvB91+3XzcFtJnVxKHqU09HZ509TxPtQegXad6Uqnrpg==}
 
   electron-to-chromium@1.5.462:
     resolution: {integrity: sha512-9qpCBlXPy5v7n1Q7WTO5rW2StI4WNQhl96HpgXRZLPlNoXAD0LbsQUflovQYAO44Yia073ISusqohncvGSMbGA==}
@@ -17223,6 +17256,21 @@ snapshots:
 
   '@dxup/unimport@0.1.2': {}
 
+  '@effect/sql-mysql2@4.2.2(@types/node@25.9.4)(effect@4.2.2)':
+    dependencies:
+      effect: 4.2.2
+      mysql2: 3.25.0(@types/node@25.9.4)
+    transitivePeerDependencies:
+      - '@types/node'
+
+  '@effect/sql-pg@4.2.2(effect@4.2.2)':
+    dependencies:
+      effect: 4.2.2
+
+  '@effect/sql-sqlite-node@4.2.2(effect@4.2.2)':
+    dependencies:
+      effect: 4.2.2
+
   '@electric-sql/pglite-socket@0.1.3(@electric-sql/pglite@0.4.3)':
     dependencies:
       '@electric-sql/pglite': 0.4.3
@@ -24428,9 +24476,9 @@ snapshots:
       esbuild: 0.28.2
       tsx: 4.21.0
 
-  drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6):
+  drizzle-kit@1.0.0-rc.6(drizzle-orm@1.0.0-rc.6(@effect/sql-mysql2@4.2.2(@types/node@25.9.4)(effect@4.2.2))(@effect/sql-pg@4.2.2(effect@4.2.2))(@effect/sql-sqlite-node@4.2.2(effect@4.2.2))(effect@4.2.2)(mysql2@3.25.0(@types/node@25.9.4))):
     optionalDependencies:
-      drizzle-orm: 1.0.0-rc.6
+      drizzle-orm: 1.0.0-rc.6(@effect/sql-mysql2@4.2.2(@types/node@25.9.4)(effect@4.2.2))(@effect/sql-pg@4.2.2(effect@4.2.2))(@effect/sql-sqlite-node@4.2.2(effect@4.2.2))(effect@4.2.2)(mysql2@3.25.0(@types/node@25.9.4))
 
   drizzle-orm@0.45.4: {}
 
@@ -24457,7 +24505,13 @@ snapshots:
       pg: 8.22.0
       postgres: 3.4.8
 
-  drizzle-orm@1.0.0-rc.6: {}
+  drizzle-orm@1.0.0-rc.6(@effect/sql-mysql2@4.2.2(@types/node@25.9.4)(effect@4.2.2))(@effect/sql-pg@4.2.2(effect@4.2.2))(@effect/sql-sqlite-node@4.2.2(effect@4.2.2))(effect@4.2.2)(mysql2@3.25.0(@types/node@25.9.4)):
+    optionalDependencies:
+      '@effect/sql-mysql2': 4.2.2(@types/node@25.9.4)(effect@4.2.2)
+      '@effect/sql-pg': 4.2.2(effect@4.2.2)
+      '@effect/sql-sqlite-node': 4.2.2(effect@4.2.2)
+      effect: 4.2.2
+      mysql2: 3.25.0(@types/node@25.9.4)
 
   dts-resolver@3.0.0: {}
 
@@ -24488,6 +24542,8 @@ snapshots:
     dependencies:
       '@standard-schema/spec': 1.1.0
       fast-check: 3.23.2
+
+  effect@4.2.2: {}
 
   electron-to-chromium@1.5.462: {}
 

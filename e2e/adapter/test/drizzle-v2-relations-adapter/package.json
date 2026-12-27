@@ -9,8 +9,12 @@
     "@better-auth/core": "workspace:*",
     "@better-auth/drizzle-adapter": "workspace:*",
     "@better-auth/test-utils": "workspace:*",
+    "@effect/sql-mysql2": "^4.2.2",
+    "@effect/sql-pg": "^4.2.2",
+    "@effect/sql-sqlite-node": "^4.2.2",
     "better-auth": "workspace:*",
+    "drizzle-kit": "1.0.0-rc.6",
     "drizzle-orm": "1.0.0-rc.6",
-    "drizzle-kit": "1.0.0-rc.6"
+    "effect": "^4.2.2"
   }
 }

@@ -36,6 +36,7 @@ import {
 	sql,
 } from "drizzle-orm";
 import { fromDriverDate, toDriverDate } from "./date-columns";
+import { assertPromiseDatabase } from "./effect-database";
 import type { RelationKeysByModel } from "./join-relation-key";
 import {
 	buildRelationKeysByModel,
@@ -184,6 +185,7 @@ export interface DrizzleAdapterConfig {
 }
 
 export const drizzleAdapter = (db: DB, config: DrizzleAdapterConfig) => {
+	assertPromiseDatabase(db);
 	let lazyOptions: BetterAuthOptions | null = null;
 	let mysqlNoIdWarned = false;
 	let relationKeysByModel: RelationKeysByModel | undefined;

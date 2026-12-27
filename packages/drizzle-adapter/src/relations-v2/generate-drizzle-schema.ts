@@ -16,7 +16,7 @@ import {
 	getDatabaseIndexStringLength,
 	resolveDatabaseSchemaIndexes,
 } from "@better-auth/core/db/internal";
-import type { DrizzleAdapterConfig } from ".";
+import type { DrizzleAdapterConfig } from "./adapter";
 
 interface SchemaGenerator {
 	<Options extends BetterAuthOptions>(opts: {

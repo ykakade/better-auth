@@ -328,6 +328,83 @@ export const db = drizzle({
   for details.
 </Callout>
 
+## Effect
+
+The databases of `drizzle-orm/effect-postgres` and Drizzle's other Effect drivers run queries as Effects instead of Promises. Use `@better-auth/drizzle-adapter/effect` with them. The other two adapters throw when they get an Effect database.
+
+This adapter uses [Relations v2](#drizzle-relations-v2) and takes the same options. It returns an Effect, because it runs its queries with the context it is created in:
+
+```ts title="auth.ts"
+import { drizzleAdapter } from "@better-auth/drizzle-adapter/effect"; // [!code highlight]
+import { betterAuth } from "better-auth";
+import * as PgDrizzle from "drizzle-orm/effect-postgres";
+import { Context, Effect, Layer } from "effect";
+import * as schema from "./auth-schema.ts";
+
+const make = Effect.gen(function* () {
+  const db = yield* PgDrizzle.makeWithDefaults({
+    relations: schema.authRelations,
+  });
+  const database = yield* drizzleAdapter(db, { // [!code highlight]
+    provider: "pg", // [!code highlight]
+    schema, // [!code highlight]
+    transaction: true, // [!code highlight]
+  }); // [!code highlight]
+  return { db, auth: betterAuth({ database }) };
+});
+
+export class Auth extends Context.Service<Auth, Effect.Success<typeof make>>()(
+  "Auth",
+) {
+  // Provide the `PgClient` layer of your app to this layer.
+  static readonly layer = Layer.effect(Auth, make);
+}
+```
+
+### Join an open transaction
+
+Call Better Auth through `callAuth` to run its queries with the context of the calling fiber. Inside a transaction, they use the same connection and commit or roll back with your own queries:
+
+```ts
+import { callAuth } from "@better-auth/drizzle-adapter/effect";
+
+const register = Effect.gen(function* () {
+  const { db, auth } = yield* Auth;
+  yield* db.transaction((tx) =>
+    Effect.gen(function* () {
+      const { user } = yield* callAuth(() => // [!code highlight]
+        auth.api.signUpEmail({ body: { name, email, password } }), // [!code highlight]
+      ); // [!code highlight]
+      yield* tx.insert(profile).values({ userId: user.id });
+    }),
+  );
+});
+```
+
+`callAuth` fails with the error Better Auth throws, and can't be interrupted while Better Auth is still working. It needs `AsyncLocalStorage`.
+
+<Callout type="warn">
+  Better Auth runs its `after` database hooks when its own work is done, which is before your transaction commits. Don't send emails or call other services from them if your transaction can still roll back.
+</Callout>
+
+### Generate the schema
+
+The CLI needs an `auth` export it can load without your Effect runtime. Generating a schema doesn't query the database, so point the CLI at a separate file that shares your options:
+
+```ts title="auth.cli.ts"
+import { drizzleAdapter } from "@better-auth/drizzle-adapter/relations-v2";
+import { betterAuth } from "better-auth";
+
+export const auth = betterAuth({
+  database: drizzleAdapter({}, { provider: "pg" }),
+  // The same plugins and schema options as your app.
+});
+```
+
+```package-install
+npx auth@latest generate --config auth.cli.ts
+```
+
 ## Additional Information
 
 * If you're looking for performance improvements or tips, take a look at our guide to <Link href="/docs/guides/optimizing-for-performance">performance optimizations</Link>.

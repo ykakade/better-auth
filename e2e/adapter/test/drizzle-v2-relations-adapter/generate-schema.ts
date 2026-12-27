@@ -17,13 +17,15 @@ export const generateDrizzleSchema = async (
 	db: any,
 	options: BetterAuthOptions,
 	dialect: "sqlite" | "mysql" | "pg",
+	/** Names the generated files, so test files that run in parallel don't share them. */
+	name: string = dialect,
 ) => {
 	const cacheKey = `${dialect}-${JSON.stringify(options)}`;
 	if (schemaCache.has(cacheKey)) {
 		const { count, schema } = schemaCache.get(cacheKey)!;
 		return {
 			schema,
-			fileName: `./.tmp/generated-${dialect}-schema-${count}`,
+			fileName: `./.tmp/generated-${name}-schema-${count}`,
 		};
 	}
 	generationCount++;
@@ -80,22 +82,19 @@ export const generateDrizzleSchema = async (
 	});
 
 	await fs.writeFile(
-		join(
-			import.meta.dirname,
-			`/.tmp/generated-${dialect}-schema-${thisCount}.ts`,
-		),
+		join(import.meta.dirname, `/.tmp/generated-${name}-schema-${thisCount}.ts`),
 		code || "",
 		"utf-8",
 	);
 
-	const res = await i(`./.tmp/generated-${dialect}-schema-${thisCount}`);
+	const res = await i(`./.tmp/generated-${name}-schema-${thisCount}`);
 	schemaCache.set(cacheKey, {
 		count: thisCount,
 		schema: res,
 	});
 	return {
 		schema: res,
-		fileName: `./.tmp/generated-${dialect}-schema-${thisCount}`,
+		fileName: `./.tmp/generated-${name}-schema-${thisCount}`,
 	};
 };
 
